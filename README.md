@@ -2,14 +2,14 @@
 
 A single-player mod that lets you buy a membership at the Leaf Links and Mount Hailes golf clubs with in-game cash. It's a Luau script for [VISE](https://github.com/letilav0/VISE) and targets game version 1.0.2.1.
 
-> **Status: untested.** The mod has not been run in the game yet, and the tests in `tests/` have not been run either.
+> **Status: early.** Buying a membership and being left alone by club security have worked in the game. Split payments are new and unconfirmed, and the tests in `tests/` have not been run.
 
 ## Features
 
 - Three tiers: day pass ($500), 30 in-game days ($5,000) and lifetime ($50,000)
 - One membership covers both clubs
-- Pays from your wallet first, then your bank
-- Club security is meant to ignore members on the grounds
+- Pays from your wallet first, then your bank, splitting the price if needed
+- Club security ignores members on the grounds
 - Firing a gun removes that protection for two minutes, and a wanted level removes it until the level clears
 - Members can have a golf cart brought to them
 - The membership is saved between sessions, and renewing adds time
@@ -27,7 +27,7 @@ Prices, tiers, the menu key, club positions and the size of the grounds are at t
 
 ## Not yet confirmed
 
-- **Security:** the mod uses VISE's "law ignores player" settings. Private club guards may not obey them.
+- **Split payments:** the on-screen bank balance is two accounts added together. Taking money from the second one hasn't been checked in the game.
 - **Prompt positions:** these come from VISE's map catalog. The Leaf Links prompt is at the champagne bar.
 - **Size of the grounds:** the radius for each club is an estimate.
 

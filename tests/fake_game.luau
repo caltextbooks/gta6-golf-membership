@@ -13,6 +13,7 @@ local native = {
     ["STREAMING::HAS_MODEL_LOADED"] = function() return G.model end,
     ["VISE::_CREATE_VEHICLE"] = function(m, x, y, z, h) assert(h); G.carts += 1; return 1 end,
     ["VISE::_ADD_CASH"] = function(b, d) G.cash[b] = math.clamp((G.cash[b] or 0) + d, 0, 999999999); return G.cash[b] end,
+    ["VISE::_GET_BANK_BALANCE"] = function() return (G.cash[0x545AA73A] or 0) + (G.cash[0x3CC9BCDC] or 0) end,
 }
 for _, n in { "LAW::_SET_ALL_LAW_IGNORE_PED", "LAW::_SUPPRESS_LAW_REACTIONS_TO_PED" } do
     native[n] = function(ped, on) G.flags_by_ped[ped][n] = on; G.law = G.flags_by_ped[G.ped] end

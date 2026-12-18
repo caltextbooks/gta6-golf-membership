@@ -49,6 +49,9 @@ local CART_COOLDOWN_S = 60
 
 local WALLET = 0x96F2DE61 -- PATHSET_PLAYER_CURRENCY
 local BANK = 0x545AA73A -- PATHSET_PLAYER_CURRENCY_BANK
+-- The bank balance on screen is BANK plus this second account.
+local BANK_SECONDARY = 0x3CC9BCDC
+local ACCOUNTS = { WALLET, BANK, BANK_SECONDARY } -- the order money is taken in
 local CART_MODEL = "0x7859CDC26928CE2D" -- caddy (Maibatsu Caddy)
 local MODEL_TIMEOUT_S = 5
 local MODEL_KEEP_S = 3
@@ -151,27 +154,65 @@ local function add_cash(bucket, amount)
     return balance
 end
 
--- Takes the whole price from one place: wallet first, then bank.
--- Returns the bucket charged, or nil and a reason.
-local function charge(price)
-    local readable = false
-    for _, bucket in ipairs({ WALLET, BANK }) do
-        local before = add_cash(bucket, 0)
-        if before ~= nil then
-            readable = true
-            if before >= price then
-                local after = add_cash(bucket, -price)
-                if after == before - price then
-                    return bucket
-                end
-                return nil, "The payment didn't go through."
-            end
+-- Makes the bank balance on screen match after a payment or refund.
+local function refresh_bank_display()
+    call("VISE::_GET_BANK_BALANCE", "u32->i64", 1)
+end
+
+-- Puts back every payment in the list. Returns false if any of them failed.
+local function refund(payments)
+    local all_ok = true
+    for _, payment in ipairs(payments) do
+        if add_cash(payment.account, payment.amount) == nil then
+            all_ok = false
+            log("refund of " .. dollars(payment.amount) .. " failed")
         end
+    end
+    refresh_bank_display()
+    return all_ok
+end
+
+-- Takes the price from the wallet first, then the bank, splitting it if needed.
+-- Returns the list of payments, or nil and a reason.
+local function charge(price)
+    local balances = {}
+    local total = 0
+    local readable = false
+    for i, account in ipairs(ACCOUNTS) do
+        local balance = add_cash(account, 0)
+        readable = readable or balance ~= nil
+        balances[i] = balance or 0
+        total += balances[i]
     end
     if not readable then
         return nil, "Your money can't be read right now. Try again in a moment."
     end
-    return nil, "You need " .. dollars(price) .. " in your wallet or bank."
+    if total < price then
+        log("not enough money: wallet " .. balances[1] .. ", bank " .. balances[2] .. " + " .. balances[3])
+        return nil, "That costs " .. dollars(price) .. ". You have " .. dollars(total) .. " in your wallet and bank."
+    end
+
+    local payments = {}
+    local owed = price
+    for i, account in ipairs(ACCOUNTS) do
+        local amount = math.min(owed, balances[i])
+        if amount > 0 then
+            local after = add_cash(account, -amount)
+            if after ~= balances[i] - amount then
+                -- Give back whatever did leave this account, then the earlier ones.
+                if after ~= nil and after < balances[i] then
+                    table.insert(payments, { account = account, amount = balances[i] - after })
+                end
+                return nil, if refund(payments)
+                    then "The payment didn't go through. You weren't charged."
+                    else "The payment failed, and some of it couldn't be refunded."
+            end
+            table.insert(payments, { account = account, amount = amount })
+            owed -= amount
+        end
+    end
+    refresh_bank_display()
+    return payments
 end
 
 local function buy(tier, club)
@@ -197,15 +238,15 @@ local function buy(tier, club)
         end
     end
 
-    local bucket, why = charge(tier.price)
-    if bucket == nil then
+    local payments, why = charge(tier.price)
+    if payments == nil then
         say(club.name, why)
         return
     end
 
     local ok, saved = pcall(vise.storage.set, "membership", record)
     if not ok or saved == false then
-        local refunded = add_cash(bucket, tier.price) ~= nil
+        local refunded = refund(payments)
         say(club.name, if refunded
             then "The membership couldn't be saved. You've been refunded."
             else "The membership couldn't be saved, and the refund failed.")

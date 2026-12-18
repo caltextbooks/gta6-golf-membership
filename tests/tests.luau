@@ -9,13 +9,13 @@ local function pick(text)
 end
 local function openmenu() G.key = true; G.tick(0.1); G.key = false; assert(G.menu, "menu did not open") end
 local function flag() return G.law["LAW::_SET_ALL_LAW_IGNORE_PED"] == true and G.law["LAW::_SUPPRESS_LAW_REACTIONS_TO_PED"] == true end
-local W, B = 0x96F2DE61, 0x545AA73A
+local W, B, B2 = 0x96F2DE61, 0x545AA73A, 0x3CC9BCDC
 local n = 0
 local function test(name, f) G.hints = {}; f(); n += 1; print("PASS " .. name) end
 
 test("F8 does nothing away from a club", function() G.pos = {0,0,0}; G.key = true; G.tick(0.1); G.key = false; eq(G.menu, nil, "menu") end)
 test("non-member isn't protected", function() G.pos = {760,2310,8}; frames(20); eq(flag(), false, "flag") end)
-test("can't afford", function() G.cash[W] = 499; G.cash[B] = 499; openmenu(); pick("Day pass"); pick("Pay $500"); eq(G.cash[W], 499, "wallet"); eq(G.store.membership, nil, "saved"); assert(has("You need $500")) end)
+test("can't afford", function() G.cash[W] = 200; G.cash[B] = 299; openmenu(); pick("Day pass"); pick("Pay $500"); eq(G.cash[W], 200, "wallet"); eq(G.store.membership, nil, "saved"); assert(has("You have $499")) end)
 test("cancel costs nothing", function() G.cash[W] = 60000; openmenu(); pick("Monthly"); pick("Cancel"); eq(G.cash[W], 60000, "wallet") end)
 test("failed save refunds", function() G.savefail = true; openmenu(); pick("Day pass"); pick("Pay"); eq(G.cash[W], 60000, "wallet"); G.savefail = false; assert(has("refunded")) end)
 test("unreadable clock doesn't charge", function() local s = G.seconds; G.seconds = 0; openmenu(); pick("Day pass"); pick("Pay"); eq(G.cash[W], 60000, "wallet"); G.seconds = s end)
@@ -30,7 +30,7 @@ test("cart model that never loads gives up", function() frames(700); G.model = f
 test("renewal adds time", function() local e = G.store.membership.expires; openmenu(); pick("Monthly"); pick("Pay"); eq(G.store.membership.expires, e + 30, "expiry") end)
 test("older save isn't a member", function() G.seconds -= 5*86400; frames(15); eq(flag(), false, "flag"); G.seconds += 5*86400; frames(15); eq(flag(), true, "flag") end)
 test("expires", function() G.hints = {}; G.seconds += 32*86400; frames(15); eq(flag(), false, "flag"); assert(has("expired")) end)
-test("falls back to bank, lifetime lasts", function() G.cash[W] = 10; G.cash[B] = 50000; openmenu(); pick("Lifetime"); pick("Pay $50,000"); eq(G.cash[B], 0, "bank"); eq(G.cash[W], 10, "wallet"); G.seconds += 9000*86400; frames(15); eq(flag(), true, "flag") end)
+test("splits across wallet and both bank accounts, lifetime lasts", function() G.cash[W] = 10; G.cash[B] = 15000; G.cash[B2] = 35000; openmenu(); pick("Lifetime"); pick("Pay $50,000"); eq(G.cash[W], 0, "wallet"); eq(G.cash[B], 0, "bank"); eq(G.cash[B2], 10, "second account"); G.seconds += 9000*86400; frames(15); eq(flag(), true, "flag") end)
 test("lifetime menu sells nothing more", function() openmenu(); eq(#G.menu.rows, 2, "rows"); G.menu = nil end)
 test("desk prompts open the menu", function() for _, p in G.prompts do p.on_press(); assert(G.menu); G.menu = nil end eq(#G.prompts, 2, "prompts") end)
 test("unload clears flags", function() G.unload("removed"); eq(flag(), false, "flag") end)
