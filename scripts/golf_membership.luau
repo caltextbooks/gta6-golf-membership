@@ -67,7 +67,9 @@ local penalty_left = 0
 local cart_cooldown = 0
 local cart_order = nil
 local refresh_left = 0
-local was_member = nil
+local was_dead = false
+local away_for = 0
+local announced = nil -- the last status the player was told
 
 local function log(message)
     vise.log("golf_membership: " .. message)
@@ -129,8 +131,8 @@ local function active_membership()
         return saved -- lifetime
     end
     local now = today()
-    -- `now < bought` means an older save was loaded, from before the purchase.
-    if now == nil or now < saved.bought or now >= saved.expires then
+    -- The clock can go back (a checkpoint or an older save); that keeps the membership.
+    if now == nil or now >= saved.expires then
         return nil
     end
     return saved
@@ -140,8 +142,12 @@ local function describe(membership)
     if membership.expires == nil then
         return "Lifetime member."
     end
-    local left = math.max(1, math.ceil(membership.expires - (today() or membership.expires)))
-    return left .. (if left == 1 then " day left." else " days left.")
+    local days = membership.expires - (today() or membership.expires)
+    if days < 2 then
+        local hours = math.max(1, math.ceil(days * 24))
+        return hours .. (if hours == 1 then " in-game hour left." else " in-game hours left.")
+    end
+    return math.ceil(days) .. " in-game days left."
 end
 
 -- ---------------------------------- Money ------------------------------------
@@ -254,7 +260,8 @@ local function buy(tier, club)
         return
     end
 
-    was_member = true
+    announced = "active" -- the message below covers it
+    refresh_left = 0
     say("Welcome to " .. club.name, tier.name .. " paid: " .. dollars(tier.price) .. ". " .. describe(record))
 end
 
@@ -380,33 +387,98 @@ local function stop_protection()
     end
 end
 
-local function update_protection(dt, ped, on_grounds)
-    penalty_left = math.max(0, penalty_left - dt)
-    if on_grounds and call("PED::IS_PED_SHOOTING", "h->b", ped) == true then
-        if protected_ped ~= nil then
-            say("Club security", "Members don't shoot on the course. You're on your own.")
+-- Why the player is or isn't protected on the grounds.
+local function protection_status(ped)
+    if vise.storage.get("membership") == nil then
+        return "none"
+    end
+    if today() == nil then
+        return "unknown"
+    end
+    if active_membership() == nil then
+        return "expired"
+    end
+    if penalty_left > 0 then
+        return "gunfire"
+    end
+    -- A membership never hides you from a police chase that's already on.
+    if call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped) ~= 0 then
+        return "wanted"
+    end
+    return "active"
+end
+
+-- Says the status once on arrival, and again whenever it changes.
+local function announce(status, club)
+    if status == announced then
+        return
+    end
+    announced = status
+    log(club.name .. ": protection status is " .. status)
+    if status == "active" then
+        say(club.name, describe(active_membership()) .. " Security will leave you alone.")
+    elseif status == "expired" then
+        say(club.name, "Your membership has expired. Renew it with " .. MENU_KEY .. ".")
+    elseif status == "gunfire" then
+        say(club.name, "Members don't shoot on the course. Security is off your side for now.")
+    elseif status == "wanted" then
+        say(club.name, "Your membership won't help while you're wanted.")
+    end
+end
+
+local function update_protection(dt, ped, club)
+    if call("ENTITY::IS_ENTITY_DEAD", "h->b", ped) == true then
+        if not was_dead then
+            log("player died; protection will be set again after respawning")
         end
-        penalty_left = GUNFIRE_PENALTY_S
+        was_dead = true
         stop_protection()
+        return
+    end
+    if was_dead then
+        -- Start clean after a death, so the flags are switched on afresh.
+        was_dead = false
+        stop_protection()
+        penalty_left = 0
+        refresh_left = 0
+        announced = nil
+    end
+
+    penalty_left = math.max(0, penalty_left - dt)
+    if club == nil then
+        stop_protection()
+        refresh_left = 0
+        away_for += dt
+        if away_for > 10 then
+            announced = nil
+        end
+        return
+    end
+    away_for = 0
+
+    if call("PED::IS_PED_SHOOTING", "h->b", ped) == true then
+        penalty_left = GUNFIRE_PENALTY_S
+        refresh_left = 0
+    end
+    if protected_ped ~= nil and protected_ped ~= ped then
+        stop_protection()
+        refresh_left = 0
     end
 
     refresh_left -= dt
-    if refresh_left > 0 and protected_ped == ped and on_grounds then
+    if refresh_left > 0 then
         return
     end
     refresh_left = 1
 
-    -- A membership never hides you from a police chase that's already on.
-    local wanted = call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped)
-    local allowed = on_grounds and penalty_left <= 0 and wanted == 0 and active_membership() ~= nil
-
-    if protected_ped ~= nil and (not allowed or protected_ped ~= ped) then
-        stop_protection()
-    end
-    if allowed then
+    local status = protection_status(ped)
+    if status == "active" then
         set_law_flags(ped, true)
         protected_ped = ped
+    else
+        stop_protection()
     end
+    announce(status, club)
 end
 
 -- ---------------------------------- Loop -------------------------------------
@@ -466,17 +538,8 @@ vise.on_tick(function(dt)
         menu_was_ours = false
     end
 
-    update_protection(dt, ped, club ~= nil)
+    update_protection(dt, ped, club)
     update_cart(dt, ped, x, y, z)
-
-    -- Tell the player once when a timed membership runs out.
-    if club ~= nil and today() ~= nil then
-        local member = active_membership() ~= nil
-        if was_member and not member then
-            say(club.name, "Your membership has expired. Renew it at the club.")
-        end
-        was_member = member
-    end
 end)
 
 vise.on_unload(function()

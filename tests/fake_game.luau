@@ -1,12 +1,13 @@
 
 local G = { pos = {0,0,0}, ped = "A", cash = {}, store = {}, hints = {}, prompts = {}, law = {}, flags_by_ped = {A={},B={}},
-    seconds = 800000000, wanted = 0, shooting = false, model = true, carts = 0, key = false, savefail = false }
+    seconds = 800000000, wanted = 0, dead = false, shooting = false, model = true, carts = 0, key = false, savefail = false }
 local native = {
     ["PLAYER::PLAYER_PED_ID"] = function(s) return G.ped end,
     ["ENTITY::GET_ENTITY_COORDS"] = function() return G.pos[1], G.pos[2], G.pos[3] end,
     ["ENTITY::GET_ENTITY_HEADING"] = function() return 1 end,
     ["CLOCK::_GET_SECONDS_SINCE_BASE_YEAR"] = function() return G.seconds end,
     ["PLAYER::GET_PLAYER_WANTED_LEVEL"] = function() return G.wanted end,
+    ["ENTITY::IS_ENTITY_DEAD"] = function() return G.dead end,
     ["PED::IS_PED_SHOOTING"] = function() return G.shooting end,
     ["STREAMING::REQUEST_MODEL"] = function() end,
     ["STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"] = function() end,
