@@ -58,6 +58,10 @@ local MODEL_KEEP_S = 3
 local SECONDS_PER_DAY = 86400
 
 local LAW_FLAGS = {
+    -- Guards ask trespassers to leave even when the law ignores them, so
+    -- everyone on the grounds has to ignore the player too.
+    "PLAYER::SET_EVERYONE_IGNORE_PLAYER",
+    "LAW::_SET_ALL_PEDS_IGNORE_PED_CRIMES",
     "LAW::_SET_ALL_LAW_IGNORE_PED",
     "LAW::_SUPPRESS_LAW_REACTIONS_TO_PED",
 }
@@ -387,6 +391,19 @@ local function stop_protection()
     end
 end
 
+-- The wanted level, after forgiving one star picked up while already covered:
+-- that is what the guards report for not leaving. Anyone who arrives wanted,
+-- reaches two stars or fires a gun gets no such help. Returns nil if unreadable.
+local function wanted_level(ped)
+    local level = call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped)
+    if level == 1 and protected_ped == ped and penalty_left <= 0 and active_membership() ~= nil then
+        call("PLAYER::CLEAR_PLAYER_WANTED_LEVEL", "h->", ped)
+        log("cleared a one-star wanted level picked up by a covered member")
+        return 0
+    end
+    return level
+end
+
 -- Why the player is or isn't protected on the grounds.
 local function protection_status(ped)
     if vise.storage.get("membership") == nil then
@@ -402,7 +419,11 @@ local function protection_status(ped)
         return "gunfire"
     end
     -- A membership never hides you from a police chase that's already on.
-    if call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped) ~= 0 then
+    local level = wanted_level(ped)
+    if level == nil then
+        return "unknown"
+    end
+    if level > 0 then
         return "wanted"
     end
     return "active"

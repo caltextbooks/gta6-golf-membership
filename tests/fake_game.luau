@@ -7,6 +7,7 @@ local native = {
     ["ENTITY::GET_ENTITY_HEADING"] = function() return 1 end,
     ["CLOCK::_GET_SECONDS_SINCE_BASE_YEAR"] = function() return G.seconds end,
     ["PLAYER::GET_PLAYER_WANTED_LEVEL"] = function() return G.wanted end,
+    ["PLAYER::CLEAR_PLAYER_WANTED_LEVEL"] = function() G.wanted = 0 end,
     ["ENTITY::IS_ENTITY_DEAD"] = function() return G.dead end,
     ["PED::IS_PED_SHOOTING"] = function() return G.shooting end,
     ["STREAMING::REQUEST_MODEL"] = function() end,
@@ -16,7 +17,7 @@ local native = {
     ["VISE::_ADD_CASH"] = function(b, d) G.cash[b] = math.clamp((G.cash[b] or 0) + d, 0, 999999999); return G.cash[b] end,
     ["VISE::_GET_BANK_BALANCE"] = function() return (G.cash[0x545AA73A] or 0) + (G.cash[0x3CC9BCDC] or 0) end,
 }
-for _, n in { "LAW::_SET_ALL_LAW_IGNORE_PED", "LAW::_SUPPRESS_LAW_REACTIONS_TO_PED" } do
+for _, n in { "PLAYER::SET_EVERYONE_IGNORE_PLAYER", "LAW::_SET_ALL_PEDS_IGNORE_PED_CRIMES", "LAW::_SET_ALL_LAW_IGNORE_PED", "LAW::_SUPPRESS_LAW_REACTIONS_TO_PED" } do
     native[n] = function(ped, on) G.flags_by_ped[ped][n] = on; G.law = G.flags_by_ped[G.ped] end
 end
 local vise = {

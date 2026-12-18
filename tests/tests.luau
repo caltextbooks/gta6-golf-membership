@@ -8,7 +8,7 @@ local function pick(text)
     error("no row " .. text .. " in " .. table.concat(G.menu.rows, "|"), 2)
 end
 local function openmenu() G.key = true; G.tick(0.1); G.key = false; assert(G.menu, "menu did not open") end
-local function flag() return G.law["LAW::_SET_ALL_LAW_IGNORE_PED"] == true and G.law["LAW::_SUPPRESS_LAW_REACTIONS_TO_PED"] == true end
+local function flag() return G.law["PLAYER::SET_EVERYONE_IGNORE_PLAYER"] == true and G.law["LAW::_SET_ALL_LAW_IGNORE_PED"] == true and G.law["LAW::_SUPPRESS_LAW_REACTIONS_TO_PED"] == true end
 local W, B, B2 = 0x96F2DE61, 0x545AA73A, 0x3CC9BCDC
 local n = 0
 local function test(name, f) G.hints = {}; f(); n += 1; print("PASS " .. name) end
@@ -23,6 +23,8 @@ test("day pass charges wallet and protects", function() openmenu(); pick("Day pa
 test("leaving removes protection", function() G.pos = {0,0,0}; frames(1); eq(flag(), false, "flag") end)
 test("other club honours it", function() G.pos = {-1137,5274,35}; frames(15); eq(flag(), true, "flag") end)
 test("wanted level removes protection", function() G.wanted = 2; frames(15); eq(flag(), false, "flag"); G.wanted = 0; frames(15); eq(flag(), true, "flag") end)
+test("one star for not leaving is forgiven", function() G.wanted = 1; frames(15); eq(G.wanted, 0, "wanted"); eq(flag(), true, "flag") end)
+test("arriving with one star is not forgiven", function() local p = G.pos; G.pos = {0,0,0}; frames(2); G.wanted = 1; G.pos = p; frames(15); eq(G.wanted, 1, "wanted"); eq(flag(), false, "flag"); G.wanted = 0; frames(15); eq(flag(), true, "flag") end)
 test("gunfire penalty then recovery", function() G.shooting = true; frames(1); G.shooting = false; eq(flag(), false, "flag"); frames(1000); eq(flag(), false, "flag"); frames(250); eq(flag(), true, "flag") end)
 test("dying clears the flags, respawning restores them", function() G.shooting = true; frames(1); G.shooting = false; G.dead = true; frames(1); eq(flag(), false, "flag"); G.dead = false; frames(2); eq(flag(), true, "flag") end)
 test("character switch moves flags", function() G.ped = "B"; frames(15); eq(G.flags_by_ped.A["LAW::_SET_ALL_LAW_IGNORE_PED"], false, "old ped"); eq(flag(), true, "flag") end)
